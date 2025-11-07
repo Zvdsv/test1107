@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+import argparse
+import difflib
+import sys
+from pathlib import Path
+
+def read_lines(path, ignore_ws=False, ignore_case=False):
+    text = Path(path).read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    if ignore_ws or ignore_case:
+        norm = []
+        for line in text:
+            if ignore_ws:
+                line = " ".join(line.split())
+                if line and not line.endswith("\n"):
+                    line += "\n"
+            if ignore_case:
+                line = line.lower()
+            norm.append(line)
+        return norm
+    return text
+
+def side_by_side(a_lines, b_lines, width=80):
+    import itertools
+    a_lines = [l.rstrip("\n") for l in a_lines]
+    b_lines = [l.rstrip("\n") for l in b_lines]
+    left_w = max((len(s) for s in a_lines), default=0)
+    left_w = min(left_w, width // 2)
+    for al, bl in itertools.zip_longest(a_lines, b_lines, fillvalue=""):
+        marker = " " if al == bl else ("-" if bl == "" else ("+" if al == "" else "|"))
+        print(f"{al[:left_w]:{left_w}} {marker} {bl}")
+
+def main():
+    p = argparse.ArgumentParser(description="Compare two files (unified diff by default).")
+    p.add_argument("a")
+    p.add_argument("b")
+    p.add_argument("-s", "--side-by-side", action="store_true", help="show side-by-side diff")
+    p.add_argument("-i", "--ignore-case", action="store_true", help="ignore case differences")
+    p.add_argument("-w", "--ignore-space-change", action="store_true", help="ignore whitespace differences")
+    p.add_argument("-n", "--lines", type=int, default=3, help="context lines for unified diff")
+    args = p.parse_args()
+
+    try:
+        a = read_lines(args.a, ignore_ws=args.ignore_space_change, ignore_case=args.ignore_case)
+        b = read_lines(args.b, ignore_ws=args.ignore_space_change, ignore_case=args.ignore_case)
+    except Exception as e:
+        print(f"Error reading files: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    if args.side_by_side:
+        side_by_side(a, b)
+        return
+
+    diff = difflib.unified_diff(a, b, fromfile=args.a, tofile=args.b, lineterm="", n=args.lines)
+    for line in diff:
+        print(line)
+
+if __name__ == "__main__":
+    main()
